@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -87,6 +88,26 @@ bool gstring_append(gString *g, char *c) {
   char *dest = &g->characters[g->size];
   memcpy(dest, c, (incoming_length + 1));
   g->size += incoming_length;
+
+  return true;
+}
+
+bool gString_chop(gString *s, size_t n) {
+  if (s == NULL || s->characters == NULL) {
+    return false;
+  }
+
+  if (n == 0) {
+    return true;
+  }
+
+  if (n >= s->size) {
+    s->size = 0;
+  } else {
+    s->size -= n;
+  }
+
+  s->characters[s->size] = '\0';
 
   return true;
 }
@@ -182,8 +203,36 @@ void testInit() {
   assert(max.characters == NULL);
 }
 
+void testChop() {
+  gString Gobbo = gString_init("Goblin", 6);
+
+  assert(Gobbo.characters != NULL);
+
+  printf("%s\n", Gobbo.characters);
+  printf("%zu\n", Gobbo.size);
+  printf("%zu\n", Gobbo.capacity);
+
+  if (gString_chop(&Gobbo, 3) == true) {
+    printf("%s\n", Gobbo.characters);
+    printf("%zu\n", Gobbo.size);
+    printf("%zu\n", Gobbo.capacity);
+  };
+
+  if (gString_chop(&Gobbo, 0) == true) {
+    printf("Chopping 0 and should return original string:\n");
+    printf("%s\n", Gobbo.characters);
+  }
+
+  if (gString_chop(&Gobbo, 15) == true) {
+    printf("If chop is more than the size of string, delete whole thing");
+    printf("%s\n", Gobbo.characters);
+  }
+  free(Gobbo.characters);
+}
+
 int main() {
   // testInit();
-  testAppend();
+  // testAppend();
+  testChop();
   return EXIT_SUCCESS;
 }
