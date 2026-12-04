@@ -166,6 +166,34 @@ bool gString_insert(gString *s, size_t i, char *c) {
   return true;
 }
 
+bool gString_remove(gString *s, size_t start, size_t end) {
+  if (s == NULL || s->characters == NULL) {
+    return false;
+  }
+
+  if (end < start) {
+    return false;
+  }
+  if (start >= s->size) {
+    return false;
+  }
+
+  if (end >= s->size) {
+    end = s->size - 1;
+  }
+
+  char *move_dest = &s->characters[start];
+  char *move_source = &s->characters[end + 1];
+  size_t bytes_to_move = s->size - end;
+
+  memmove(move_dest, move_source, bytes_to_move);
+
+  size_t removed_length = end - start + 1;
+  s->size -= removed_length;
+
+  return true;
+}
+
 void testAppend() {
   gString gobbo = gString_init("Gobbo", 6);
   assert(gobbo.characters != NULL);
@@ -331,10 +359,68 @@ void testInsert() {
   free(malicious_goblin.characters);
 }
 
+void testRemove() {
+  gString goblin1 = gString_init("Goblin", 6);
+  assert(goblin1.characters != NULL);
+
+  if (gString_remove(&goblin1, 2, 4) != false) {
+    printf("%s\n", goblin1.characters);
+  }
+  free(goblin1.characters);
+
+  gString goblin2 = gString_init("Goblin", 6);
+  assert(goblin2.characters != NULL);
+
+  if (gString_remove(&goblin2, 0, 1) != false) {
+    printf("%s\n", goblin2.characters);
+  }
+  free(goblin2.characters);
+
+  gString goblin3 = gString_init("Goblin", 6);
+  assert(goblin3.characters != NULL);
+
+  if (gString_remove(&goblin3, 5, 5) != false) {
+    printf("%s\n", goblin3.characters);
+  }
+  free(goblin3.characters);
+
+  gString goblin4 = gString_init("Goblin", 6);
+  assert(goblin4.characters != NULL);
+
+  if (gString_remove(&goblin4, 3, 99) != false) {
+    printf("%s\n", goblin4.characters);
+  }
+  free(goblin4.characters);
+
+  gString goblin5 = gString_init("Goblin", 6);
+  assert(goblin5.characters != NULL);
+
+  if (gString_remove(&goblin5, 0, 5) != false) {
+    if (strcmp(goblin5.characters, "") == 0) {
+      printf("Goblin5 characters removed\n");
+    }
+  }
+  free(goblin5.characters);
+
+  gString goblin6 = gString_init("Goblin", 6);
+  assert(goblin6.characters != NULL);
+
+  if (gString_remove(&goblin6, 4, 2) == false) {
+    printf("Start index cannot be bigger than end index.\n");
+  }
+
+  if (gString_remove(&goblin6, 6, 8) == false) {
+    printf("Indices need to be in original strings range.\n");
+  }
+
+  free(goblin6.characters);
+}
+
 int main() {
   // testInit();
   // testAppend();
   // testChop();
-  testInsert();
+  // testInsert();
+  testRemove();
   return EXIT_SUCCESS;
 }
