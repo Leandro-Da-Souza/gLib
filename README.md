@@ -2,7 +2,7 @@
 
 Reusable C Utilities and Data Structures
 
-- _gVector_ -> Dynamic arrays, capacity management, resizing, generic data storage. - []
+- _gVector_ -> Dynamic arrays, capacity management, resizing, generic data storage. - [x]
 - _gString_ -> Dynamically allocated strings, concatenation, resizing, ownership. - []
 - _gMap_ -> Hashmaps, hashing functions, collision handling, key-value pairs. - []
 - _gPtr_ -> Smart-pointer like utilities, reference counting. - []
