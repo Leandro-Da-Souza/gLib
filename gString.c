@@ -112,6 +112,60 @@ bool gString_chop(gString *s, size_t n) {
   return true;
 }
 
+bool gString_insert(gString *s, size_t i, char *c) {
+  if (s == NULL || s->characters == NULL || c == NULL) {
+    return false;
+  }
+
+  if (i > s->size) {
+    return false;
+  }
+
+  size_t new_length = strlen(c);
+
+  if (new_length == 0) {
+    return true;
+  }
+
+  // accound for the null terminator here
+  if (new_length > SIZE_MAX - s->size - 1) {
+    return false;
+  }
+
+  size_t required_cap = (new_length + 1) + s->size;
+
+  if (required_cap > s->capacity) {
+    if (SIZE_MAX / 2 < required_cap) {
+      return false;
+    }
+
+    size_t double_cap = required_cap * 2;
+
+    void *mem = realloc(s->characters, double_cap);
+
+    if (mem == NULL) {
+      return false;
+    }
+
+    s->characters = mem;
+    s->capacity = double_cap;
+  }
+
+  // place where we want our existing characters to move to;
+  char *move_dest = &s->characters[i + new_length];
+  // where in our string are the characters to move located at:
+  char *move_source = &s->characters[i];
+  // how many bytes are the characters to move?
+  size_t bytes_to_move = s->size - i + 1;
+
+  memmove(move_dest, move_source, bytes_to_move);
+  memcpy(move_source, c, new_length);
+
+  s->size = s->size + new_length;
+
+  return true;
+}
+
 void testAppend() {
   gString gobbo = gString_init("Gobbo", 6);
   assert(gobbo.characters != NULL);
@@ -230,9 +284,57 @@ void testChop() {
   free(Gobbo.characters);
 }
 
+void testInsert() {
+  gString Puck = gString_init("Puck", 4);
+  assert(Puck.characters != NULL);
+
+  if (gString_insert(&Puck, 0, "King ") != false) {
+    printf("%s\n", Puck.characters);
+  };
+
+  free(Puck.characters);
+
+  gString Gobbo = gString_init("Gobbo", 5);
+  assert(Gobbo.characters != NULL);
+
+  if (gString_insert(&Gobbo, 3, "XX") != false) {
+    printf("%s\n", Gobbo.characters);
+  }
+
+  free(Gobbo.characters);
+
+  gString Goblin = gString_init("Goblin", 6);
+  assert(Goblin.characters != NULL);
+
+  if (gString_insert(&Goblin, 6, "!") != false) {
+    printf("%s\n", Goblin.characters);
+  }
+
+  free(Goblin.characters);
+
+  gString django = gString_init("Goblin", 2);
+  assert(django.characters != NULL);
+
+  if (gString_insert(&django, 2, "") != false) {
+    printf("%s\n", django.characters);
+  }
+
+  free(django.characters);
+
+  gString malicious_goblin = gString_init("Goblin", 6);
+  assert(malicious_goblin.characters != NULL);
+
+  if (gString_insert(&malicious_goblin, 7, "X") == false) {
+    printf("Insert at unexisting index failed as expected.\n");
+  }
+
+  free(malicious_goblin.characters);
+}
+
 int main() {
   // testInit();
   // testAppend();
-  testChop();
+  // testChop();
+  testInsert();
   return EXIT_SUCCESS;
 }
