@@ -194,6 +194,17 @@ bool gString_remove(gString *s, size_t start, size_t end) {
   return true;
 }
 
+bool gString_free(gString *s) {
+  if (s == NULL || s->characters == NULL) {
+    return false;
+  }
+
+  free(s->characters);
+  *s = (gString){0};
+
+  return true;
+}
+
 void testAppend() {
   gString gobbo = gString_init("Gobbo", 6);
   assert(gobbo.characters != NULL);
@@ -416,11 +427,33 @@ void testRemove() {
   free(goblin6.characters);
 }
 
+void testFree() {
+  gString Gobbo = gString_init("Goblin", 6);
+  assert(Gobbo.characters != NULL);
+
+  if (gString_free(&Gobbo) == true) {
+    printf("String freed.\n");
+  }
+
+  assert(Gobbo.characters == NULL);
+  printf("%zu\n", Gobbo.capacity);
+  printf("%zu\n", Gobbo.size);
+
+  if (gString_free(&Gobbo) == false) {
+    printf("String already freed.\n");
+  }
+
+  if (gstring_append(&Gobbo, "asdasd") == false) {
+    printf("Cannot appened to freed string.\n");
+  }
+}
+
 int main() {
   // testInit();
   // testAppend();
   // testChop();
   // testInsert();
-  testRemove();
+  // testRemove();
+  testFree();
   return EXIT_SUCCESS;
 }
