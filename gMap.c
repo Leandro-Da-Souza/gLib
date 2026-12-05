@@ -1,7 +1,9 @@
 #include <assert.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #define HASH_CONSTANT 73
 
 typedef struct {
@@ -83,6 +85,45 @@ void testInit() {
   gMap maxMap = gMap_init(SIZE_MAX);
 
   assert(maxMap.entries == NULL);
+}
+
+bool gMap_set(gMap *map, const char *key, const void *value,
+              size_t value_size) {
+  if (key == NULL || value == NULL || map == NULL || map->entries == NULL ||
+      map->capacity == 0 || value_size == 0) {
+    return false;
+  };
+
+  size_t hash = gMap_hash(key);
+  size_t index = hash % map->capacity;
+  size_t key_size = strlen(key);
+
+  if (key_size == 0) {
+    return false;
+  }
+
+  for (size_t i = 0; i < map->capacity; i++) {
+    if (map->entries[index].key == NULL) {
+      void *k_mem = malloc(key_size);
+      void *v_mem = malloc(value_size);
+
+      if (k_mem == NULL || v_mem == NULL) {
+        free(k_mem);
+        free(v_mem);
+        return false;
+      }
+
+      memcpy(k_mem, key, key_size);
+      memcpy(v_mem, value, value_size);
+
+      map->entries[index] =
+          (gEntry){.key = k_mem, .value = v_mem, .value_size = value_size};
+      map->size++;
+      break;
+    }
+  }
+
+  return true;
 }
 
 int main() {
