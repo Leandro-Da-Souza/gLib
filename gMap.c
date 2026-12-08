@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #define HASH_CONSTANT 73
+#define MAX_LOAD_FACTOR 0.8
 
 typedef struct {
   char *key;
@@ -50,65 +51,6 @@ gMap gMap_init(size_t cap) {
   return (gMap){.size = 0, .capacity = cap, .entries = mem};
 }
 
-bool gMap_set(gMap *map, const char *key, const void *value,
-              size_t value_size) {
-  if (key == NULL || value == NULL || map == NULL || map->entries == NULL ||
-      map->capacity == 0 || value_size == 0) {
-    return false;
-  };
-
-  size_t hash = gMap_hash(key);
-  size_t index = hash % map->capacity;
-  size_t key_size = strlen(key);
-
-  if (key_size == 0) {
-    return false;
-  }
-
-  // increase key_size to account for null terminator
-  key_size++;
-
-  for (size_t i = 0; i < map->capacity; i++) {
-    // if key does not exist => make new entry
-    if (map->entries[index].key == NULL) {
-      void *k_mem = malloc(key_size);
-      void *v_mem = malloc(value_size);
-
-      if (k_mem == NULL || v_mem == NULL) {
-        free(k_mem);
-        free(v_mem);
-        return false;
-      }
-
-      memcpy(k_mem, key, key_size);
-      memcpy(v_mem, value, value_size);
-
-      map->entries[index] =
-          (gEntry){.key = k_mem, .value = v_mem, .value_size = value_size};
-      map->size++;
-      return true;
-    }
-    // if keys matches => overwrite entry
-    if (strcmp(map->entries[index].key, key) == 0) {
-      void *v_mem = realloc(map->entries[index].value, value_size);
-      if (v_mem == NULL) {
-        return false;
-      }
-
-      memcpy(v_mem, value, value_size);
-      map->entries[index].value = v_mem;
-      map->entries[index].value_size = value_size;
-      return true;
-    } else {
-      // diff keys produces same index, use linear probing to find a slot in the
-      // next iteration of the loop
-      index = (index + 1) % map->capacity;
-    }
-  }
-
-  return false;
-}
-
 bool gMap_resize(gMap *map, size_t new_capacity) {
   if (map == NULL || map->entries == NULL) {
     return false;
@@ -145,6 +87,88 @@ bool gMap_resize(gMap *map, size_t new_capacity) {
   map->capacity = new_capacity;
 
   return true;
+}
+
+bool gMap_set(gMap *map, const char *key, const void *value,
+              size_t value_size) {
+  if (key == NULL || value == NULL || map == NULL || map->entries == NULL ||
+      map->capacity == 0 || value_size == 0) {
+    return false;
+  };
+
+  size_t hash = gMap_hash(key);
+  size_t index = hash % map->capacity;
+  size_t key_size = strlen(key);
+
+  if (key_size == 0) {
+    return false;
+  }
+
+  // increase key_size to account for null terminator
+  key_size++;
+
+  for (size_t i = 0; i < map->capacity; i++) {
+    // if key does not exist => make new entry
+    if (map->entries[index].key == NULL) {
+      // resize if we are reaching capacity
+      if ((double)(map->size + 1) / map->capacity > MAX_LOAD_FACTOR) {
+        if (SIZE_MAX / 2 < map->capacity) {
+          return false;
+        }
+
+        if (gMap_resize(map, map->capacity * 2)) {
+          return gMap_set(map, key, value, value_size);
+        } else {
+          return false;
+        }
+      }
+      void *k_mem = malloc(key_size);
+      void *v_mem = malloc(value_size);
+
+      if (k_mem == NULL || v_mem == NULL) {
+        free(k_mem);
+        free(v_mem);
+        return false;
+      }
+
+      memcpy(k_mem, key, key_size);
+      memcpy(v_mem, value, value_size);
+
+      map->entries[index] =
+          (gEntry){.key = k_mem, .value = v_mem, .value_size = value_size};
+      map->size++;
+      return true;
+    }
+    // if keys matches => overwrite entry
+    if (strcmp(map->entries[index].key, key) == 0) {
+      void *v_mem = realloc(map->entries[index].value, value_size);
+      if (v_mem == NULL) {
+        return false;
+      }
+
+      memcpy(v_mem, value, value_size);
+      map->entries[index].value = v_mem;
+      map->entries[index].value_size = value_size;
+      return true;
+    } else {
+      // diff keys produces same index, use linear probing to find a slot in the
+      // next iteration of the loop
+      index = (index + 1) % map->capacity;
+    }
+  }
+
+  // end of the line, no matching key or an empty slot found in map, resize that
+  // thing.
+
+  if (SIZE_MAX / 2 < map->capacity) {
+    return false;
+  }
+
+  if (gMap_resize(map, map->capacity * 2)) {
+    return gMap_set(map, key, value, value_size);
+  } else {
+    return false;
+  }
 }
 
 void testHash() {
@@ -195,7 +219,7 @@ void testSet() {
     printf("Value: %d\n", *(int *)entry.value);
     printf("Value Size: %zu\n", entry.value_size);
   };
-
+  printf("Size: %zu | Capacity: %zu\n", map.size, map.capacity);
   if (gMap_set(&map, "test", &(double){2.25}, sizeof(double)) == true) {
     gEntry entry = map.entries[gMap_hash("test") % map.capacity];
     printf("Insert succeeded.\n");
@@ -203,7 +227,7 @@ void testSet() {
     printf("Value: %.2f\n", *(double *)entry.value);
     printf("Value Size: %zu\n", entry.value_size);
   }
-
+  printf("Size: %zu | Capacity: %zu\n", map.size, map.capacity);
   for (size_t i = 0; i < map.capacity; i++) {
     free(map.entries[i].key);
     free(map.entries[i].value);
@@ -226,6 +250,8 @@ void testSet() {
     }
   }
 
+  printf("Size: %zu | Capacity: %zu\n", map2.size, map2.capacity);
+
   if (gMap_set(&map2, "F", &(int){200}, sizeof(int)) == true) {
     for (size_t i = 0; i < map2.capacity; i++) {
       if (map2.entries[i].key != NULL) {
@@ -238,7 +264,7 @@ void testSet() {
       }
     }
   }
-
+  printf("Size: %zu | Capacity: %zu\n", map2.size, map2.capacity);
   if (gMap_set(&map2, "E", &(int){300}, sizeof(int)) == true) {
     for (size_t i = 0; i < map2.capacity; i++) {
       if (map2.entries[i].key != NULL) {
@@ -251,7 +277,7 @@ void testSet() {
       }
     }
   }
-
+  printf("Size: %zu | Capacity: %zu\n", map2.size, map2.capacity);
   if (gMap_set(&map2, "J", &(int){400}, sizeof(int)) == true) {
     for (size_t i = 0; i < map2.capacity; i++) {
       if (map2.entries[i].key != NULL) {
@@ -264,7 +290,7 @@ void testSet() {
       }
     }
   }
-
+  printf("Size: %zu | Capacity: %zu\n", map2.size, map2.capacity);
   if (gMap_set(&map2, "B", &(int){500}, sizeof(int)) == true) {
     for (size_t i = 0; i < map2.capacity; i++) {
       if (map2.entries[i].key != NULL) {
@@ -277,9 +303,9 @@ void testSet() {
       }
     }
   }
-
-  if (gMap_set(&map2, "C", &(int){600}, sizeof(int)) == false) {
-    printf("Insert failed successfully. \n");
+  printf("Size: %zu | Capacity: %zu\n", map2.size, map2.capacity);
+  if (gMap_set(&map2, "C", &(int){600}, sizeof(int)) == true) {
+    printf("Insert succeeded successfully. \n");
   }
 
   if (gMap_set(&map2, "F", &(int){999}, sizeof(int)) == true) {
@@ -294,7 +320,7 @@ void testSet() {
       }
     }
   }
-
+  printf("Size: %zu | Capacity: %zu\n", map2.size, map2.capacity);
   for (size_t i = 0; i < map2.capacity; i++) {
     free(map2.entries[i].key);
     free(map2.entries[i].value);
@@ -355,7 +381,7 @@ void testResize() {
 int main() {
   // testHash();
   // testInit();
-  // testSet();
-  testResize();
+  testSet();
+  // testResize();
   return EXIT_SUCCESS;
 }
