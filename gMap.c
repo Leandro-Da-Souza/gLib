@@ -109,6 +109,44 @@ bool gMap_set(gMap *map, const char *key, const void *value,
   return false;
 }
 
+bool gMap_resize(gMap *map, size_t new_capacity) {
+  if (map == NULL || map->entries == NULL) {
+    return false;
+  }
+
+  // support only growing for now.
+  if (map->capacity >= new_capacity) {
+    return false;
+  }
+
+  gEntry *mem = calloc(new_capacity, sizeof(gEntry));
+
+  if (mem == NULL) {
+    return false;
+  }
+
+  for (size_t i = 0; i < map->capacity; i++) {
+    if (map->entries[i].key != NULL) {
+      size_t hash = gMap_hash(map->entries[i].key);
+      size_t new_index = hash % new_capacity;
+
+      // collision, destination slot is occupied, do some linear probing
+      while (mem[new_index].key != NULL) {
+        new_index = (new_index + 1) % new_capacity;
+      }
+
+      mem[new_index] = map->entries[i];
+    }
+  }
+
+  // free the old array
+  free(map->entries);
+  map->entries = mem;
+  map->capacity = new_capacity;
+
+  return true;
+}
+
 void testHash() {
   size_t hash = gMap_hash("123");
   printf("%zu\n", hash);
@@ -264,9 +302,60 @@ void testSet() {
   free(map2.entries);
 }
 
+void testResize() {
+  gMap map = gMap_init(5);
+  assert(map.entries != NULL);
+  assert(map.size == 0);
+  assert(map.capacity == 5);
+
+  for (size_t i = 0; i < map.capacity; i++) {
+    char key[] = {'A' + i, '\0'};
+
+    if (gMap_set(&map, key, &(int){i}, sizeof(int)) == true) {
+      gEntry entry = map.entries[i];
+      printf("Index: %zu | Key: %s\n", i, entry.key);
+      printf("value: %d\n", *(int *)entry.value);
+    }
+  }
+
+  if (gMap_resize(&map, 10) == false) {
+    printf("resize failed. \n");
+  } else {
+    assert(map.size == 5);
+    assert(map.capacity == 10);
+    for (size_t i = 0; i < map.capacity; i++) {
+      if (map.entries[i].key != NULL) {
+        gEntry entry = map.entries[i];
+        printf("Index: %zu | Key: %s\n", i, entry.key);
+        printf("value: %d\n", *(int *)entry.value);
+      }
+    }
+  }
+
+  assert(gMap_resize(&map, 1) == false);
+  assert(gMap_resize(&map, 10) == false);
+  assert(gMap_resize(&map, SIZE_MAX) == false);
+
+  for (size_t i = 0; i < map.capacity; i++) {
+    if (map.entries[i].key != NULL) {
+      gEntry entry = map.entries[i];
+      printf("Index: %zu | Key: %s\n", i, entry.key);
+      printf("value: %d\n", *(int *)entry.value);
+    }
+  }
+
+  for (size_t i = 0; i < map.capacity; i++) {
+    free(map.entries[i].key);
+    free(map.entries[i].value);
+  }
+
+  free(map.entries);
+}
+
 int main() {
   // testHash();
   // testInit();
-  testSet();
+  // testSet();
+  testResize();
   return EXIT_SUCCESS;
 }
