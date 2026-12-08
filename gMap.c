@@ -171,6 +171,30 @@ bool gMap_set(gMap *map, const char *key, const void *value,
   }
 }
 
+void *gMap_get(const gMap *map, const char *key) {
+  if (map == NULL || map->entries == NULL || key == NULL ||
+      map->capacity == 0) {
+    return NULL;
+  }
+
+  size_t hash = gMap_hash(key);
+  size_t index = hash % map->capacity;
+
+  for (size_t i = 0; i < map->capacity; i++) {
+    if (map->entries[index].key == NULL) {
+      return NULL;
+    }
+
+    if (strcmp(key, map->entries[index].key) == 0) {
+      return map->entries[index].value;
+    }
+
+    index = (index + 1) % map->capacity;
+  }
+
+  return NULL;
+}
+
 void testHash() {
   size_t hash = gMap_hash("123");
   printf("%zu\n", hash);
@@ -378,10 +402,83 @@ void testResize() {
   free(map.entries);
 }
 
+void testGet() {
+  gMap map = gMap_init(5);
+  assert(map.entries != NULL);
+
+  if (gMap_set(&map, "test", &(int){24}, sizeof(int))) {
+    int *get = gMap_get(&map, "test");
+    assert(get != NULL);
+    assert(*get == 24);
+    printf("get: %d\n", *get);
+  }
+
+  // test retrieving non existent key
+  assert(gMap_get(&map, "NULL") == NULL);
+
+  for (size_t i = 0; i < map.capacity; i++) {
+    free(map.entries[i].key);
+    free(map.entries[i].value);
+  }
+
+  free(map.entries);
+
+  gMap new_map = gMap_init(5);
+  assert(new_map.entries != NULL);
+  printf("new map cap: %zu\n", new_map.capacity);
+
+  if (gMap_set(&new_map, "A", &(int){12}, sizeof(int))) {
+    printf("A inserted successfully!\n");
+  }
+
+  if (gMap_set(&new_map, "F", &(int){39}, sizeof(int))) {
+    printf("F inserted successfully!\n");
+  }
+
+  int *f = gMap_get(&new_map, "F");
+  assert(f != NULL);
+
+  printf("Original value: %d\n", *f);
+
+  // Modify through borrowed pointer
+  *f = 55;
+
+  // Retrieve the value again
+  int *changed = gMap_get(&new_map, "F");
+  assert(changed != NULL);
+  assert(*changed == 55);
+
+  printf("Changed value: %d\n", *changed);
+
+  // Resize and retrieve both entries
+  if (gMap_resize(&new_map, 10)) {
+    assert(new_map.capacity == 10);
+    int *a = gMap_get(&new_map, "A");
+    int *f = gMap_get(&new_map, "F");
+
+    assert(a != NULL);
+    assert(f != NULL);
+    assert(*a == 12);
+    assert(*f == 55);
+
+    printf("Capacity after resize: %zu\n", new_map.capacity);
+    printf("A after resize: %d\n", *a);
+    printf("F after resize: %d\n", *f);
+  }
+
+  for (size_t i = 0; i < new_map.capacity; i++) {
+    free(new_map.entries[i].key);
+    free(new_map.entries[i].value);
+  }
+
+  free(new_map.entries);
+}
+
 int main() {
   // testHash();
   // testInit();
-  testSet();
+  // testSet();
   // testResize();
+  testGet();
   return EXIT_SUCCESS;
 }
