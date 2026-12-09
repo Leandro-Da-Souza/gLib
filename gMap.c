@@ -143,7 +143,7 @@ bool gMap_set(gMap *map, const char *key, const void *value,
     if (map->entries[index].key == NULL &&
         map->entries[index].tombstone == false) {
       // resize if we are reaching capacity
-      if ((double)(map->size + 1) / map->capacity <= MAX_LOAD_FACTOR) {
+      if ((double)(map->size + 1) / map->capacity > MAX_LOAD_FACTOR) {
         if (SIZE_MAX / 2 < map->capacity) {
           return false;
         }
@@ -226,6 +226,39 @@ void *gMap_get(const gMap *map, const char *key) {
   }
 
   return NULL;
+}
+
+bool gMap_remove(gMap *map, const char *key) {
+  if (map == NULL || map->entries == NULL || key == NULL ||
+      map->capacity == 0) {
+    return false;
+  }
+
+  size_t hash = gMap_hash(key);
+  size_t index = hash % map->capacity;
+  // reuse same search as in get, but if we have a match we free key/val and set
+  // tombstone to true
+  for (size_t i = 0; i < map->capacity; i++) {
+
+    if (map->entries[index].key == NULL &&
+        map->entries[index].tombstone == false) {
+      return false;
+    }
+
+    if (map->entries[index].tombstone == false &&
+        strcmp(key, map->entries[index].key) == 0) {
+      free(map->entries[index].key);
+      free(map->entries[index].value);
+
+      map->entries[index] = (gEntry){
+          .key = NULL, .value = NULL, .value_size = 0, .tombstone = true};
+      map->size--;
+      return true;
+    }
+
+    index = (index + 1) % map->capacity;
+  }
+  return false;
 }
 
 void testHash() {
@@ -507,11 +540,75 @@ void testGet() {
   free(new_map.entries);
 }
 
+void testRemove() {
+  gMap map = gMap_init(5);
+  assert(map.entries != NULL);
+
+  // Insert two colliding keys
+  assert(gMap_set(&map, "A", &(int){100}, sizeof(int)));
+  assert(gMap_set(&map, "F", &(int){200}, sizeof(int)));
+  assert(map.size == 2);
+
+  // Remove A and verify its tombstone
+  assert(gMap_remove(&map, "A"));
+  assert(map.size == 1);
+  assert(map.capacity == 5);
+  assert(gMap_get(&map, "A") == NULL);
+
+  assert(map.entries[0].tombstone == true);
+  assert(map.entries[0].key == NULL);
+  assert(map.entries[0].value == NULL);
+
+  printf("Removal successful.\n");
+
+  // Retrieve F through the tombstone
+  int *f = gMap_get(&map, "F");
+  assert(f != NULL);
+  assert(*f == 200);
+
+  printf("Probing through tombstone successful.\n");
+
+  // Overwrite F without creating a duplicate
+  assert(gMap_set(&map, "F", &(int){999}, sizeof(int)));
+  assert(map.size == 1);
+  assert(map.entries[0].tombstone == true);
+  assert(*(int *)gMap_get(&map, "F") == 999);
+
+  printf("Overwrite through tombstone successful.\n");
+
+  // Insert K, which should reuse A's grave
+  assert(gMap_set(&map, "K", &(int){300}, sizeof(int)));
+  assert(map.size == 2);
+  assert(map.entries[0].tombstone == false);
+  assert(strcmp(map.entries[0].key, "K") == 0);
+  assert(*(int *)gMap_get(&map, "K") == 300);
+
+  printf("Tombstone reuse successful.\n");
+
+  // Attempt to remove nonexistent and already removed keys
+  assert(gMap_remove(&map, "Z") == false);
+  assert(gMap_remove(&map, "A") == false);
+  assert(map.size == 2);
+
+  printf("Invalid removal handled successfully.\n");
+
+  // Release all allocated memory
+  for (size_t i = 0; i < map.capacity; i++) {
+    free(map.entries[i].key);
+    free(map.entries[i].value);
+  }
+
+  free(map.entries);
+
+  printf("All removal tests passed!\n");
+}
+
 int main() {
   // testHash();
   // testInit();
   // testSet();
   // testResize();
-  testGet();
+  // testGet();
+  testRemove();
   return EXIT_SUCCESS;
 }
