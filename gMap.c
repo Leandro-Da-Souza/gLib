@@ -261,6 +261,22 @@ bool gMap_remove(gMap *map, const char *key) {
   return false;
 }
 
+bool gMap_free(gMap *map) {
+  if (map == NULL || map->entries == NULL) {
+    return false;
+  }
+
+  for (size_t i = 0; i < map->capacity; i++) {
+    free(map->entries[i].key);
+    free(map->entries[i].value);
+  }
+
+  free(map->entries);
+
+  *map = (gMap){0};
+  return true;
+}
+
 void testHash() {
   size_t hash = gMap_hash("123");
   printf("%zu\n", hash);
