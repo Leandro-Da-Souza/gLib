@@ -11,6 +11,7 @@ typedef struct {
   char *key;
   void *value;
   size_t value_size;
+  bool tombstone;
 } gEntry;
 
 typedef struct {
@@ -89,6 +90,30 @@ bool gMap_resize(gMap *map, size_t new_capacity) {
   return true;
 }
 
+// static method to avoid a bunch of insert repetion
+static bool gMap_insert(gMap *map, size_t index, const char *key,
+                        const void *value, size_t value_size, size_t key_size) {
+
+  void *k_mem = malloc(key_size);
+  void *v_mem = malloc(value_size);
+
+  if (k_mem == NULL || v_mem == NULL) {
+    free(k_mem);
+    free(v_mem);
+    return false;
+  }
+
+  memcpy(k_mem, key, key_size);
+  memcpy(v_mem, value, value_size);
+
+  map->entries[index] = (gEntry){.key = k_mem,
+                                 .value = v_mem,
+                                 .value_size = value_size,
+                                 .tombstone = false};
+  map->size++;
+  return true;
+}
+
 bool gMap_set(gMap *map, const char *key, const void *value,
               size_t value_size) {
   if (key == NULL || value == NULL || map == NULL || map->entries == NULL ||
@@ -99,6 +124,8 @@ bool gMap_set(gMap *map, const char *key, const void *value,
   size_t hash = gMap_hash(key);
   size_t index = hash % map->capacity;
   size_t key_size = strlen(key);
+  // A sentinel value, used as flag
+  size_t tombstone_index = SIZE_MAX;
 
   if (key_size == 0) {
     return false;
@@ -108,10 +135,15 @@ bool gMap_set(gMap *map, const char *key, const void *value,
   key_size++;
 
   for (size_t i = 0; i < map->capacity; i++) {
+    // Set the first encounterd tombstone to tombstone_index
+    if (map->entries[index].tombstone && tombstone_index == SIZE_MAX) {
+      tombstone_index = index;
+    }
     // if key does not exist => make new entry
-    if (map->entries[index].key == NULL) {
+    if (map->entries[index].key == NULL &&
+        map->entries[index].tombstone == false) {
       // resize if we are reaching capacity
-      if ((double)(map->size + 1) / map->capacity > MAX_LOAD_FACTOR) {
+      if ((double)(map->size + 1) / map->capacity <= MAX_LOAD_FACTOR) {
         if (SIZE_MAX / 2 < map->capacity) {
           return false;
         }
@@ -122,25 +154,18 @@ bool gMap_set(gMap *map, const char *key, const void *value,
           return false;
         }
       }
-      void *k_mem = malloc(key_size);
-      void *v_mem = malloc(value_size);
 
-      if (k_mem == NULL || v_mem == NULL) {
-        free(k_mem);
-        free(v_mem);
-        return false;
+      // if we have encounterd a tomb, reuse the plot.
+      if (tombstone_index != SIZE_MAX) {
+        index = tombstone_index;
       }
 
-      memcpy(k_mem, key, key_size);
-      memcpy(v_mem, value, value_size);
-
-      map->entries[index] =
-          (gEntry){.key = k_mem, .value = v_mem, .value_size = value_size};
-      map->size++;
-      return true;
+      return gMap_insert(map, index, key, value, value_size, key_size);
     }
-    // if keys matches => overwrite entry
-    if (strcmp(map->entries[index].key, key) == 0) {
+
+    // if keys matches => overwrite entry and not a tomb, overwrite!
+    if (map->entries[index].tombstone == false &&
+        strcmp(map->entries[index].key, key) == 0) {
       void *v_mem = realloc(map->entries[index].value, value_size);
       if (v_mem == NULL) {
         return false;
@@ -157,8 +182,13 @@ bool gMap_set(gMap *map, const char *key, const void *value,
     }
   }
 
-  // end of the line, no matching key or an empty slot found in map, resize that
-  // thing.
+  // end of the line, we check if we have a valid tombstone entry and use that,
+  // OR we resize and try the set again.
+
+  if ((double)(map->size + 1) / map->capacity <= MAX_LOAD_FACTOR &&
+      tombstone_index != SIZE_MAX) {
+    return gMap_insert(map, tombstone_index, key, value, value_size, key_size);
+  }
 
   if (SIZE_MAX / 2 < map->capacity) {
     return false;
@@ -181,11 +211,14 @@ void *gMap_get(const gMap *map, const char *key) {
   size_t index = hash % map->capacity;
 
   for (size_t i = 0; i < map->capacity; i++) {
-    if (map->entries[index].key == NULL) {
+    // empty and never died, can safely assume entry has never existed.
+    if (map->entries[index].key == NULL &&
+        map->entries[index].tombstone == false) {
       return NULL;
     }
 
-    if (strcmp(key, map->entries[index].key) == 0) {
+    if (map->entries[index].tombstone == false &&
+        strcmp(key, map->entries[index].key) == 0) {
       return map->entries[index].value;
     }
 
